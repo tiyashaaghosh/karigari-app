@@ -1,0 +1,7 @@
+{
+  "name": "Karigari - AI-Powered Artisan Marketplace",
+  "description": "A premium marketplace platform connecting Indian heritage with modern innovation through AI-driven storytelling and tools.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

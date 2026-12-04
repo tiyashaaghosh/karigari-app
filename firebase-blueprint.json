@@ -1,0 +1,108 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the platform, either a customer or an artisan.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique identifier for the user." },
+        "email": { "type": "string", "format": "email", "description": "The user's email address." },
+        "displayName": { "type": "string", "description": "The user's display name." },
+        "role": { "type": "string", "enum": ["user", "artisan"], "description": "The user's role in the system." },
+        "photoURL": { "type": "string", "description": "The user's profile picture URL." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the user account was created." }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Artisan": {
+      "title": "Artisan",
+      "description": "Detailed profile for an artisan user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique identifier (matches user uid)." },
+        "name": { "type": "string", "description": "Artisan's full name." },
+        "location": { "type": "string", "description": "Artisan's location." },
+        "experience": { "type": "string", "description": "Years of experience." },
+        "specialty": { "type": "string", "description": "Artisan's specialty craft." },
+        "verifiedBy": { "type": "string", "description": "Entity that verified the artisan." },
+        "bio": { "type": "string", "description": "Artisan's biography." },
+        "rating": { "type": "number", "description": "Average rating." },
+        "imageUrl": { "type": "string", "description": "Profile image URL." },
+        "address": { "type": "string", "description": "Artisan's workshop address." },
+        "phone": { "type": "string", "description": "Artisan's contact phone number." },
+        "email": { "type": "string", "format": "email", "description": "Artisan's contact email." }
+      },
+      "required": ["id", "name", "location", "specialty"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "A product listed in the marketplace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique product identifier." },
+        "name": { "type": "string", "description": "Product name." },
+        "artisanName": { "type": "string", "description": "Name of the artisan who created it." },
+        "artisanId": { "type": "string", "description": "UID of the artisan." },
+        "category": { "type": "string", "description": "Product category." },
+        "rating": { "type": "number", "description": "Product rating." },
+        "currentPrice": { "type": "number", "description": "Current selling price." },
+        "originalPrice": { "type": "number", "description": "Original price before discount." },
+        "imageUrl": { "type": "string", "description": "Product image URL." },
+        "inStock": { "type": "boolean", "description": "Whether the product is in stock." },
+        "stockQuantity": { "type": "number", "description": "Number of items remaining in stock." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the product was listed." }
+      },
+      "required": ["id", "name", "artisanId", "currentPrice", "imageUrl", "stockQuantity"]
+    },
+    "CartItem": {
+      "title": "CartItem",
+      "description": "An item in a user's shopping cart.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique cart item identifier." },
+        "productId": { "type": "string", "description": "Reference to the product." },
+        "quantity": { "type": "number", "description": "Quantity of the product." },
+        "attributes": { "type": "object", "description": "Selected product attributes (size, color, etc.)." },
+        "addedAt": { "type": "string", "format": "date-time", "description": "When the item was added to the cart." }
+      },
+      "required": ["id", "productId", "quantity"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A completed purchase order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique order identifier." },
+        "userId": { "type": "string", "description": "UID of the customer." },
+        "items": { "type": "array", "description": "List of items in the order." },
+        "totalAmount": { "type": "number", "description": "Total price of the order." },
+        "status": { "type": "string", "enum": ["pending", "processing", "shipped", "delivered", "cancelled"], "description": "Current status of the order." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the order was placed." },
+        "artisanIds": { "type": "array", "description": "IDs of artisans involved in this order." }
+      },
+      "required": ["id", "userId", "items", "totalAmount", "status", "createdAt", "artisanIds"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile information."
+    },
+    "/artisans/{artisanId}": {
+      "schema": "Artisan",
+      "description": "Detailed artisan profile."
+    },
+    "/products/{productId}": {
+      "schema": "Product",
+      "description": "Marketplace product listings."
+    },
+    "/users/{userId}/cart/{cartItemId}": {
+      "schema": "CartItem",
+      "description": "User's shopping cart items."
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Customer orders."
+    }
+  }
+}

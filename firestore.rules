@@ -1,0 +1,175 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      // Look up in a dedicated admins collection OR check hardcoded email for bootstrap
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == "manasaparuchuri100@gmail.com" && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      let allowedFields = ['uid', 'email', 'displayName', 'role', 'photoURL', 'location', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(['uid', 'email', 'role']) && 
+             data.keys().size() <= allowedFields.size() &&
+             data.uid is string && data.uid.size() > 0 &&
+             data.email is string && data.email.size() > 0 &&
+             data.role in ['user', 'artisan', 'admin'] &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidArtisan(data) {
+      let allowedFields = ['id', 'name', 'location', 'experience', 'specialty', 'verifiedBy', 'bio', 'rating', 'imageUrl', 'address', 'phone', 'email', 'updatedAt'];
+      return data.keys().hasAll(['id', 'name', 'location', 'specialty']) &&
+             data.keys().size() <= allowedFields.size() &&
+             data.id is string && data.id.size() > 0 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.location is string && data.location.size() > 0 && data.location.size() < 200 &&
+             data.specialty is string && data.specialty.size() > 0 && data.specialty.size() < 100 &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() < 2000)) &&
+             (!('address' in data) || (data.address is string && data.address.size() < 500)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() < 25)) &&
+             (!('email' in data) || (data.email is string && data.email.size() < 128)) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() < 512)) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidProduct(data) {
+      let allowedFields = ['id', 'name', 'artisanName', 'artisanId', 'category', 'rating', 'currentPrice', 'originalPrice', 'imageUrl', 'inStock', 'stockQuantity', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(['id', 'name', 'artisanName', 'artisanId', 'category', 'currentPrice', 'imageUrl', 'inStock', 'stockQuantity', 'createdAt']) &&
+             data.keys().size() <= allowedFields.size() &&
+             data.id is string && data.id.size() > 0 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 200 &&
+             data.artisanId is string && data.artisanId.size() > 0 &&
+             data.category is string && data.category.size() > 0 &&
+             data.currentPrice is number && data.currentPrice >= 0 &&
+             data.stockQuantity is number && data.stockQuantity >= 0 &&
+             data.inStock is bool &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      let allowedFields = ['id', 'userId', 'items', 'totalAmount', 'status', 'createdAt', 'updatedAt', 'artisanIds'];
+      return data.keys().hasAll(['id', 'userId', 'items', 'totalAmount', 'status', 'createdAt', 'artisanIds']) &&
+             data.keys().size() <= allowedFields.size() &&
+             data.id is string && data.userId is string &&
+             data.items is list && data.items.size() > 0 &&
+             data.totalAmount is number && data.totalAmount >= 0 &&
+             data.status in ['pending', 'processing', 'shipped', 'delivered', 'cancelled'] &&
+             data.createdAt is timestamp &&
+             data.artisanIds is list;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      
+      allow create: if isOwner(userId) && isValidUser(incoming()) && 
+                      incoming().role != 'admin' &&
+                      incoming().uid == userId &&
+                      incoming().createdAt == request.time;
+                      
+      allow update: if (isOwner(userId) || isAdmin()) && isValidUser(incoming()) &&
+                      incoming().uid == existing().uid &&
+                      (
+                        // Admin can do anything
+                        isAdmin() ||
+                        // User can update profile but not downgrade or escalate role easily
+                        (incoming().role == existing().role || (existing().role == 'user' && incoming().role == 'artisan'))
+                      );
+    }
+
+    match /artisans/{artisanId} {
+      allow read: if true;
+      allow create: if isOwner(artisanId) && isValidArtisan(incoming()) && 
+                      incoming().id == artisanId;
+                      
+      allow update: if (isOwner(artisanId) || isAdmin()) && isValidArtisan(incoming()) &&
+                      incoming().id == existing().id;
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+      
+      allow create: if (isSignedIn() || (incoming().artisanId == 'demo-artisan-id')) && 
+                      isValidProduct(incoming()) &&
+                      (incoming().artisanId == 'demo-artisan-id' || incoming().artisanId == request.auth.uid) &&
+                      incoming().createdAt == request.time;
+                      
+      allow update: if (isAdmin() || (isSignedIn() && existing().artisanId == request.auth.uid) || (existing().artisanId == 'demo-artisan-id')) &&
+                      isValidProduct(incoming()) &&
+                      incoming().artisanId == existing().artisanId &&
+                      (!('createdAt' in incoming()) || incoming().createdAt == existing().createdAt);
+                      
+      allow delete: if isAdmin() || (isSignedIn() && existing().artisanId == request.auth.uid) || (existing().artisanId == 'demo-artisan-id');
+    }
+
+    match /users/{userId}/cart/{cartItemId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /orders/{orderId} {
+      allow get: if (isSignedIn() && (isOwner(resource.data.userId) || isAdmin() || (request.auth.uid in resource.data.artisanIds))) || (resource.data.artisanIds.hasAny(['demo-artisan-id']));
+      allow list: if (isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin() || (request.auth.uid in resource.data.artisanIds))) || (resource.data.artisanIds.hasAny(['demo-artisan-id']));
+      
+      allow create: if (isSignedIn() || (incoming().artisanIds.hasAny(['demo-artisan-id']))) && 
+                      isValidOrder(incoming()) &&
+                      (incoming().userId == 'demo-user-id' || (isSignedIn() && incoming().userId == request.auth.uid)) &&
+                      incoming().createdAt == request.time &&
+                      incoming().status == 'pending';
+                      
+      allow update: if isAdmin() || (isSignedIn() && (request.auth.uid in existing().artisanIds)) || (existing().artisanIds.hasAny(['demo-artisan-id']));
+    }
+
+    // Admins collection for RBAC
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if false; // Only manageable via console or service account
+    }
+  }
+}
